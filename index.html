@@ -59,7 +59,7 @@ button { touch-action: manipulation; }
   pointer-events: none;
 }
 .hud-level { display: flex; flex-direction: column; gap: 3px; min-width: 0; justify-self: start; max-width: 100%; padding: 7px 11px; border-radius: 12px; background: var(--chip); border: 1px solid var(--line); }
-.hud-level .num { font: 600 10.5px/1 var(--font-display); letter-spacing: .14em; text-transform: uppercase; color: var(--mint); }
+.hud-level .num { font: 600 10.5px/1 var(--font-display); letter-spacing: .14em; text-transform: uppercase; color: var(--mint); white-space: nowrap; }
 .hud-level .name { font-weight: 700; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 6px rgba(0,0,0,.6); }
 .timer {
   font: 800 26px/1 var(--font-display); font-variant-numeric: tabular-nums;
@@ -74,6 +74,21 @@ button { touch-action: manipulation; }
 }
 .icon-btn svg { width: 20px; height: 20px; }
 
+.bubble {
+  position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); z-index: 5;
+  width: 66px; height: 66px; margin-left: -33px; border-radius: 50%; pointer-events: none;
+  border: 1.5px solid rgba(255, 255, 255, 0.35); background: rgba(10, 9, 28, 0.5);
+}
+.bubble::before, .bubble::after { content: ""; position: absolute; background: rgba(255, 255, 255, 0.22); }
+.bubble::before { left: 50%; top: 14px; bottom: 14px; width: 1px; }
+.bubble::after { top: 50%; left: 14px; right: 14px; height: 1px; }
+.bubble-dot {
+  position: absolute; left: 50%; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%;
+  background: var(--amber); box-shadow: 0 0 10px rgba(255, 193, 99, 0.7);
+}
+.sens { display: flex; flex-direction: column; gap: 6px; }
+.sens-l { font-size: 11.5px; color: var(--ink-dim); text-transform: uppercase; letter-spacing: .08em; }
+.seg.seg3 { grid-template-columns: repeat(3, 1fr); }
 .toast {
   position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 72px); z-index: 8;
   transform: translate(-50%, -8px); opacity: 0; transition: opacity .2s, transform .2s;
@@ -141,7 +156,7 @@ h2 { font: 800 30px/1.05 var(--font-display); margin: 0; text-wrap: balance; }
 <canvas id="game" aria-label="Campo di gioco di Palla Folle"></canvas>
 
 <div class="hud" id="hud" hidden>
-  <div class="hud-level"><span class="num" id="hudNum">Livello 1 di 5</span><span class="name" id="hudName">Primi passi</span></div>
+  <div class="hud-level"><span class="num" id="hudNum">Livello 1/5</span><span class="name" id="hudName">Primi passi</span></div>
   <div class="timer" id="hudTimer" aria-label="Tempo rimasto">45.0</div>
   <div class="hud-buttons">
     <button class="icon-btn" id="btnSound" aria-label="Disattiva audio"></button>
@@ -150,6 +165,8 @@ h2 { font: 800 30px/1.05 var(--font-display); margin: 0; text-wrap: balance; }
     </button>
   </div>
 </div>
+
+<div class="bubble" id="bubble" hidden aria-hidden="true"><span class="bubble-dot" id="bubbleDot"></span></div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
@@ -172,6 +189,7 @@ const ctx = canvas.getContext('2d');
 const hud = $('#hud'), hudNum = $('#hudNum'), hudName = $('#hudName'), hudTimer = $('#hudTimer');
 const overlay = $('#overlay'), panel = $('#panel'), toastEl = $('#toast');
 const btnPause = $('#btnPause'), btnSound = $('#btnSound');
+const bubble = $('#bubble'), bubbleDot = $('#bubbleDot');
 const IS_TOUCH = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
 const REDUCED = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 const TAU = Math.PI * 2;
@@ -180,7 +198,7 @@ const TAU = Math.PI * 2;
 /*  Salvataggi (solo in questo browser)                                */
 /* ------------------------------------------------------------------ */
 const SAVE_KEY = 'palla-folle-v1';
-const save = { unlocked: 1, best: {}, muted: false, control: 'tilt' };
+const save = { unlocked: 1, best: {}, muted: false, control: 'tilt', sens: 'mid' };
 try {
   const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
   if (s && typeof s === 'object') {
@@ -188,6 +206,7 @@ try {
     if (s.best && typeof s.best === 'object') save.best = s.best;
     save.muted = !!s.muted;
     if (s.control === 'touch' || s.control === 'tilt') save.control = s.control;
+    if (s.sens === 'low' || s.sens === 'mid' || s.sens === 'high') save.sens = s.sens;
   }
 } catch (e) { /* storage non disponibile */ }
 function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* ignora */ } }
@@ -267,15 +286,14 @@ const LEVELS = [
     L.ramp(3, 0, 6, 2, 16, 'E');
     L.box(9, 0, 3, 3, 13); L.crystal(11, 0);
     L.ramp(10, 3, 2, 6, 13, 'S');
-    L.urchin(10.3, 6, 11.7, 6, 2.0, 0);
+    L.urchin(10.3, 6, 11.7, 6, 1.5, 0);
     L.box(9, 9, 3, 3, 10); L.check(10, 10);
     L.ramp(3, 10, 6, 2, 10, 'W');
-    L.urchin(5.5, 10.3, 5.5, 11.7, 2.2, 0);
+    L.urchin(5.5, 10.3, 5.5, 11.7, 1.6, 0);
     L.box(0, 9, 3, 3, 7); L.crystal(0, 11);
     L.ramp(0, 5, 2, 4, 7, 'N');
     L.box(0, 3, 3, 2, 5); L.check(1, 3);
     L.box(3, 3, 5, 2, 5); L.ice(3, 3, 5, 2);
-    L.urchin(5, 3.3, 5, 4.7, 1.6, 0);
     L.ramp(6, 5, 2, 2, 5, 'S');
     L.box(3, 7, 5, 2, 3); L.finish(3, 7, 2, 2);
   } },
@@ -456,7 +474,10 @@ const sfx = {
 /*  Sensore di inclinazione                                            */
 /* ------------------------------------------------------------------ */
 const motion = { ok: false, raw: null, cx: 0, cy: 0, calAngle: 0 };
-const tilt = { u: 0, v: 0 };
+const tilt = { u: 0, v: 0, sx: 0, sy: 0 };
+// gradi di inclinazione per arrivare alla spinta massima
+const SENS_DEG = { low: 40, mid: 30, high: 21 };
+const TILT_DEAD = 2.5;
 function onOrient(e) { if (e.beta == null || e.gamma == null) return; motion.raw = { b: e.beta, g: e.gamma }; }
 function screenAngle() {
   let a = 0;
@@ -474,19 +495,24 @@ function rawTilt() {
   if (a === 180) return { x: -r.g, y: -r.b };
   return { x: r.g, y: r.b };
 }
-function calibrate() { const t = rawTilt(); motion.cx = t.x; motion.cy = t.y; motion.calAngle = screenAngle(); tilt.u = tilt.v = 0; }
+function calibrate() { const t = rawTilt(); motion.cx = t.x; motion.cy = t.y; motion.calAngle = screenAngle(); tilt.u = tilt.v = tilt.sx = tilt.sy = 0; }
 function wrap180(a) { return ((a + 180) % 360 + 360) % 360 - 180; }
 function updateTilt(dt) {
-  if (!useTilt() || !motion.raw) { tilt.u = tilt.v = 0; return; }
+  if (!useTilt() || !motion.raw) { tilt.u = tilt.v = tilt.sx = tilt.sy = 0; return; }
   if (screenAngle() !== motion.calAngle) calibrate();
   const t = rawTilt();
-  const dx = wrap180(t.x - motion.cx), dy = wrap180(t.y - motion.cy);
-  const DEAD = 1.5, FULL = 17;
-  const mag = Math.hypot(dx, dy);
-  let u = 0, v = 0;
-  if (mag > DEAD) { const s = Math.min(1, (mag - DEAD) / (FULL - DEAD)); u = dx / mag * s; v = dy / mag * s; }
-  const k = 1 - Math.exp(-14 * dt);
-  tilt.u += (u - tilt.u) * k; tilt.v += (v - tilt.v) * k;
+  // filtro passa-basso sugli angoli: toglie il tremolio della mano
+  const k = 1 - Math.exp(-10 * dt);
+  tilt.sx += (wrap180(t.x - motion.cx) - tilt.sx) * k;
+  tilt.sy += (wrap180(t.y - motion.cy) - tilt.sy) * k;
+  // zona morta e curva morbida: le piccole inclinazioni muovono poco la palla
+  const full = SENS_DEG[save.sens] || SENS_DEG.mid;
+  const mag = Math.hypot(tilt.sx, tilt.sy);
+  tilt.u = tilt.v = 0;
+  if (mag > TILT_DEAD) {
+    const f = Math.pow(Math.min(1, (mag - TILT_DEAD) / (full - TILT_DEAD)), 1.5);
+    tilt.u = tilt.sx / mag * f; tilt.v = tilt.sy / mag * f;
+  }
 }
 function enableMotion() {
   if (motion.ok) return Promise.resolve(true);
@@ -513,6 +539,18 @@ function enableMotion() {
     .then((ok) => { motion.ok = ok; if (ok) calibrate(); return ok; });
 }
 function useTilt() { return IS_TOUCH && motion.ok && save.control === 'tilt'; }
+// livella in basso: mostra quanto è inclinato il telefono rispetto alla spinta massima
+let bubbleShown = false;
+function updateBubble() {
+  const show = useTilt() && (state === 'play' || state === 'intro');
+  if (show !== bubbleShown) { bubble.hidden = !show; bubbleShown = show; }
+  if (!show) return;
+  const full = SENS_DEG[save.sens] || SENS_DEG.mid;
+  let fx = tilt.sx / full, fy = tilt.sy / full;
+  const l = Math.hypot(fx, fy);
+  if (l > 1) { fx /= l; fy /= l; }
+  bubbleDot.style.transform = `translate(${(fx * 25).toFixed(1)}px, ${(fy * 25).toFixed(1)}px)`;
+}
 
 /* ------------------------------------------------------------------ */
 /*  Input: tastiera e trascinamento                                    */
@@ -580,6 +618,7 @@ function screenToWorld(u, v) {
 /* ------------------------------------------------------------------ */
 const R_M = 0.3, U_R = 0.34;
 const ACC = 10, MAXV = 8.5, DAMP = 1.1, ICE_DAMP = 0.12, ICE_CTRL = 0.35, AIR_CTRL = 0.25;
+const TILT_DAMP = 2.0, TILT_ICE_DAMP = 0.3; // con il giroscopio la palla frena di più
 const SLOPE_G = 11, GZ = 24, STEP_UP = 0.3, SNAP = 0.22, BREAK_DROP = 2.6;
 const STEP = 1 / 120;
 
@@ -590,6 +629,7 @@ let timeLeft = 0, introT = 0, time = 0, acc = 0;
 let dead = null, deadT = 0, fallSfx = false, lastTickSec = -1, bumpCd = 0;
 let checkpoint = { x: 0.5, y: 0.5 }, checkCell = null;
 let wonT = 0, winInfo = null;
+let tiltPhys = false, dbgTilt = false;
 const marble = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, grounded: false, lastGroundZ: 0, wx: 0, wy: 0, visible: true };
 const spots = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 
@@ -652,7 +692,8 @@ function stepMarble(dt, ix, iy) {
     if (cell.dir === 'E') ax += s; else if (cell.dir === 'W') ax -= s; else if (cell.dir === 'S') ay += s; else ay -= s;
   }
   m.vx += ax * dt; m.vy += ay * dt;
-  const f = Math.exp(-(m.grounded ? (ice ? ICE_DAMP : DAMP) : 0.05) * dt);
+  const damp = !m.grounded ? 0.05 : ice ? (tiltPhys ? TILT_ICE_DAMP : ICE_DAMP) : (tiltPhys ? TILT_DAMP : DAMP);
+  const f = Math.exp(-damp * dt);
   m.vx *= f; m.vy *= f;
   const sp = Math.hypot(m.vx, m.vy);
   if (sp > MAXV) { m.vx *= MAXV / sp; m.vy *= MAXV / sp; }
@@ -700,7 +741,7 @@ function hitUrchins() {
     if (d < minD && d > 1e-4) {
       const nx = dx / d, ny = dy / d, push = minD - d + 0.01;
       moveAxis(0, nx * push, true); moveAxis(1, ny * push, true);
-      const vn = m.vx * nx + m.vy * ny, target = 5.5;
+      const vn = m.vx * nx + m.vy * ny, target = 4.5;
       if (vn < target) { m.vx += (target - vn) * nx; m.vy += (target - vn) * ny; }
       if (bumpCd <= 0) { sfx.bump(); bumpCd = 0.25; }
     }
@@ -1158,7 +1199,7 @@ function startLevel(i) {
   timeLeft = LEVELS[i].time;
   hidePanel();
   hud.hidden = false;
-  hudNum.textContent = `Livello ${i + 1} di ${LEVELS.length}`;
+  hudNum.textContent = `Livello ${i + 1}/${LEVELS.length}`;
   hudName.textContent = LEVELS[i].name;
   showToast(`Livello ${i + 1} · ${LEVELS[i].name}`, 1500);
   snapCamera();
@@ -1241,16 +1282,7 @@ function showWinPanel() {
 function togglePause() {
   if (state === 'play' || state === 'intro') {
     pausedFrom = state; state = 'paused'; joy.active = false; sfx.roll(0, false);
-    showPanel(`
-      <h2>Pausa</h2>
-      <p class="lead">Livello ${levelIdx + 1} · ${LEVELS[levelIdx].name}</p>
-      <div class="stack">
-        <button class="btn primary" data-act="resume" data-autofocus>Riprendi</button>
-        ${useTilt() ? '<button class="btn" data-act="recal">Ricalibra l’inclinazione</button>' : ''}
-        <button class="btn" data-act="retry">Ricomincia il livello</button>
-        <button class="btn" data-act="menu">Menu</button>
-      </div>
-      ${useTilt() ? '<p class="hint">Ricalibra tiene come “piano” la posizione in cui hai il telefono quando riprendi.</p>' : ''}`);
+    showPanel(pauseHTML());
   } else if (state === 'paused') {
     resume();
   }
@@ -1261,6 +1293,24 @@ function resume() {
   state = pausedFrom; acc = 0;
   if (useTilt()) calibrate();
   requestWake();
+}
+
+function sensHTML() {
+  const opts = [['low', 'Bassa'], ['mid', 'Media'], ['high', 'Alta']];
+  return `<div class="sens"><span class="sens-l">Sensibilità inclinazione</span><div class="seg seg3" role="group" aria-label="Sensibilità inclinazione">${opts.map(([k, l]) => `<button data-act="sens" data-sens="${k}" aria-pressed="${save.sens === k}">${l}</button>`).join('')}</div></div>`;
+}
+
+function pauseHTML() {
+  return `
+      <h2>Pausa</h2>
+      <p class="lead">Livello ${levelIdx + 1} · ${LEVELS[levelIdx].name}</p>
+      <div class="stack">
+        <button class="btn primary" data-act="resume" data-autofocus>Riprendi</button>
+        ${useTilt() ? '<button class="btn" data-act="recal">Ricalibra l’inclinazione</button>' : ''}
+        <button class="btn" data-act="retry">Ricomincia il livello</button>
+        <button class="btn" data-act="menu">Menu</button>
+      </div>
+      ${useTilt() ? sensHTML() + '<p class="hint">Quando riprendi, la posizione in cui tieni il telefono vale come piano.</p>' : ''}`;
 }
 
 function menuHTML() {
@@ -1277,13 +1327,14 @@ function menuHTML() {
   const hint = IS_TOUCH
     ? (save.control === 'touch'
       ? 'Trascina il dito sullo schermo: la palla rotola nella direzione del trascinamento.'
-      : 'Inclina il telefono per far rotolare la palla. La posizione in cui lo tieni all’inizio del livello vale come piano.')
+      : 'Inclina il telefono per far rotolare la palla: la posizione in cui lo tieni all’inizio del livello vale come piano. Se è difficile da controllare, abbassa la sensibilità.')
     : 'Frecce o W A S D per far rotolare la palla, oppure trascina con il mouse. Esc mette in pausa.';
   return `
     <div><p class="eyebrow">Percorsi di cubi sospesi nel vuoto</p><h1>Palla<span>Folle</span></h1></div>
     <p class="lead">Guida la palla giù per le piattaforme fino al traguardo a scacchi, prima che scada il tempo. Se cade nel vuoto riparte dall’ultima bandierina.</p>
     <button class="btn primary" data-act="play" data-lvl="${cont}" data-autofocus>${cont > 0 ? `Continua: livello ${cont + 1}` : 'Gioca'}</button>
     ${ctrl}
+    ${IS_TOUCH && save.control === 'tilt' ? sensHTML() : ''}
     <p class="hint">${hint}</p>
     <div class="lvls">${rows}</div>
     <ul class="legend">
@@ -1350,6 +1401,9 @@ panel.addEventListener('click', (e) => {
       if (state === 'menu') showPanel(menuHTML());
     });
     showPanel(menuHTML());
+  } else if (act === 'sens') {
+    if (SENS_DEG[b.dataset.sens]) { save.sens = b.dataset.sens; persist(); }
+    if (state === 'menu') showPanel(menuHTML()); else if (state === 'paused') showPanel(pauseHTML());
   } else if (act === 'ctrl-touch') {
     save.control = 'touch'; persist();
     showPanel(menuHTML());
@@ -1400,6 +1454,8 @@ let lastT = performance.now(), shownTimer = '', dbgW = null;
 function update(dt) {
   time += dt;
   updateTilt(dt);
+  tiltPhys = useTilt() || dbgTilt;
+  updateBubble();
   if (state === 'intro' || state === 'play') {
     const inp = readInput();
     const w = state === 'play' ? (dbgW || screenToWorld(inp.u, inp.v)) : { x: 0, y: 0 };
@@ -1443,7 +1499,7 @@ requestAnimationFrame(frame);
 if (/[?&]debug\b/.test(location.search)) {
   window.__pf = {
     get state() { return state; }, get marble() { return marble; }, get level() { return level; }, get timeLeft() { return timeLeft; },
-    get dead() { return dead; }, setWorldInput(x, y) { dbgW = x == null ? null : { x, y }; },
+    get dead() { return dead; }, setWorldInput(x, y) { dbgW = x == null ? null : { x, y }; }, setTiltPhysics(v) { dbgTilt = !!v; },
     startLevel, groundAt: (x, y) => groundAt(x, y),
     teleport(x, y) { resetMarble(x, y, 0.5); },
   };

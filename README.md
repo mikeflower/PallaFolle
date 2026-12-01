@@ -6,7 +6,7 @@ Gioco di equilibrio in prospettiva isometrica: guida una palla giù per percorsi
 
 ## Come si gioca
 
-- **Telefono:** inclina il telefono. La posizione in cui lo tieni quando parte il livello vale come "piano". Se il sensore non è disponibile, nel menu scegli **Dito** e trascina il dito sullo schermo.
+- **Telefono:** inclina il telefono. La posizione in cui lo tieni quando parte il livello vale come "piano". Il cerchietto in basso mostra quanto stai inclinando. Se la palla è difficile da controllare, nel menu o in pausa scegli **Sensibilità: Bassa**; se è troppo lenta, **Alta**. Se il sensore non è disponibile, nel menu scegli **Dito** e trascina il dito sullo schermo.
 - **Computer:** frecce o W A S D, oppure trascina con il mouse. Esc mette in pausa.
 
 Su iPhone il browser chiede il permesso di usare i sensori di movimento al primo tocco su **Gioca**: rispondi "Consenti".
